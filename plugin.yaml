@@ -1,0 +1,5 @@
+name: reliquary
+version: 0.1.0
+description: "Reliquary - a complementary memory layer that files, searches, semantically recalls, and LLM-relates an Obsidian vault beside any memory provider."
+pip_dependencies:
+  - qdrant-client>=1.10,<2

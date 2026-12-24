@@ -1,0 +1,7 @@
+[Unit]
+Description=reliquary - vault index refresh
+
+[Service]
+Type=oneshot
+ExecStart=__PLUGIN_HOME__/reliquary/index.py
+ExecStart=__PLUGIN_HOME__/reliquary/embed.py

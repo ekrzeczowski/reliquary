@@ -1,0 +1,10 @@
+[Unit]
+Description=reliquary nightly index+embed
+
+[Timer]
+OnCalendar=*-*-* 04:35:00
+Persistent=true
+Unit=vault-index.service
+
+[Install]
+WantedBy=timers.target

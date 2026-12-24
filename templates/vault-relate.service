@@ -1,0 +1,7 @@
+[Unit]
+Description=reliquary - weekly LLM relate pass (auto-apply >=0.85, stage rest)
+
+[Service]
+Type=oneshot
+ExecStart=__PLUGIN_HOME__/reliquary/memory.py relate --limit 60 --chunk 12 --apply --min 0.85
+ExecStartPost=-__VAULT_PUSH__

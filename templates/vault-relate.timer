@@ -1,0 +1,10 @@
+[Unit]
+Description=reliquary weekly relate
+
+[Timer]
+OnCalendar=Sun *-*-* 06:20:00
+Persistent=true
+Unit=vault-relate.service
+
+[Install]
+WantedBy=timers.target
