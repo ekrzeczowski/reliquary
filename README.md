@@ -8,6 +8,7 @@
 
 ![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20MIT-blue)
 ![Python](https://img.shields.io/badge/python-3.11%2B-informational)
+![CI](https://github.com/ekrzeczowski/reliquary/actions/workflows/ci.yml/badge.svg)
 ![Status](https://img.shields.io/badge/status-production--deployed-success)
 
 </div>
