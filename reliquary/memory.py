@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Vault Memory Lane CLI — capture, search, status.
+"""Vault Memory Lane CLI: capture, search, status.
 The vault as a complementary memory layer: human-readable, graph-linked, git-spined.
-Deliberately invoked by Trinity — never auto-injected. Touches nothing in Honcho/mem0/MemPalace."""
+Invoked by Trinity, never auto-injected. Touches nothing in Honcho/mem0/MemPalace."""
 import argparse, json, os, re, sys, subprocess, urllib.request
 from datetime import datetime
 

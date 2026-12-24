@@ -15,18 +15,18 @@
 
 ---
 
-## The thesis
+## Why I built this
 
-LLM agents accumulate machine memory — vector stores, fact extractors, conversation summaries. But the memories that matter most to a life are **human-readable**: the runbook you wrote after a 2 AM outage, the strategy note that changed how you negotiate, the letter you wrote at Christmas. They live in an Obsidian vault, wiki-linked and git-spined, and no machine memory layer can see them.
+LLM agents collect machine memory: vector stores, fact extractors, conversation summaries. The memories I actually care about are the readable ones. A runbook written after a 2 AM outage. A strategy note that changed how I handle a vendor. A letter written on Christmas. Mine live in an Obsidian vault, wiki-linked and backed by git, and no machine memory layer can see any of it.
 
-**Reliquary gives your agent a face for that vault** — without touching a single existing memory system:
+Reliquary gives an agent a face for that vault without touching anything else in the stack.
 
-- **index** — walks the vault, themes every note, tracks it incrementally by content hash
-- **recall** — keyword search *and* semantic retrieval (local nomic embeddings → local Qdrant)
-- **capture** — files new memories into sacred shelves, append-only, signed
-- **relate** — a weekly LLM pass that reads note dossiers and *finds the connections you missed*, writes high-confidence ones through your git spine, and stages the rest for review
+- **index**: walks the vault, themes every note, tracks changes by content hash
+- **recall**: keyword search and semantic retrieval (local nomic embeddings into a local Qdrant)
+- **capture**: files new memories into vault shelves, append only, signed
+- **relate**: a weekly LLM pass that reads note dossiers and finds connections you missed. It writes the high confidence ones through the vault's git spine and stages the rest for review.
 
-It complements Honcho, mem0, MemPalace, or whatever your stack runs. **It is deliberately not a memory provider** — it never registers with the agent's memory pipeline, never hooks the gateway, never feeds another store. Every write is a signed additive footer through the vault's git spine. Its vector namespace is disjoint from every provider's. Complementary is the architecture, not a compromise.
+It works beside Honcho, mem0, MemPalace, or whatever your stack runs. It is not a memory provider and that is on purpose: it never registers with the agent's memory pipeline, never hooks the gateway, never feeds another store. Every write is a signed additive footer through the vault's git spine. Its Qdrant namespace stays disjoint from every provider's. Complementary is the architecture, not a compromise.
 
 ## Architecture
 
@@ -55,32 +55,32 @@ flowchart LR
     rel -->|"proposals for review"| staging["proposals/"]
 ```
 
-## Benchmarks (measured, not claimed)
+## Numbers (from the live deployment, not synthetic runs)
 
 | Operation | Result | Notes |
 |---|---|---|
 | Full index | **1,211 files** themed, spine-tracked | incremental by content hash |
-| Semantic embed | **14.2 chunks/s** | CPU-only nomic, batch-8, 4,840 chunks total |
-| Semantic recall | **~1.1 s end-to-end** | query embed + vector search + format, CLI-inclusive |
-| Relate (20 notes) | **5 relationships in 27 s** | strict-JSON, single chunk |
-| Relate (60 notes) | **14 relationships + 10 patterns in 217 s** | per-chunk resilient, 2 dead chunks skipped, survivors staged |
-| Link dedupe | **2 stale links caught / 36 proposed** | never re-proposes an existing pair |
-| Weekly cost | **fractions of a cent** | flash-tier model via OpenRouter |
+| Semantic embed | **14.2 chunks/s** | CPU-only nomic, batch of 8, 4,840 chunks total |
+| Semantic recall | **~1.1 s end to end** | query embed + vector search + output, CLI included |
+| Relate, 20 notes | **5 relationships in 27 s** | strict JSON, single chunk |
+| Relate, 60 notes | **14 relationships + 10 patterns in 217 s** | per-chunk resilient: 2 dead chunks skipped, survivors staged |
+| Link dedupe | **2 stale links caught out of 36 proposed** | never re-proposes an existing pair |
+| Weekly cost | **under a cent** | flash tier model through OpenRouter |
 
-*Deployment-proven: nightly index+embed timer, weekly relate timer, auto-applying links ≥ 0.85 confidence since day one.*
+The deployment runs a nightly index and embed timer plus a weekly relate timer, auto-applying links at 0.85 confidence or higher since day one.
 
-## Design lessons (each cost a real outage)
+## Things that broke, and how they got fixed
 
-1. **Some Qdrant builds ack-then-drop raw-REST upserts.** The write returns ok, nothing persists, `points_count` lies by lag. Reliquary writes through `qdrant_client` and verifies by GET-back — never by a count, never by an ack.
-2. **A session subprocess inherits your PYTHONPATH and lies to you.** An import that "works in session" can die with `ModuleNotFoundError` in a clean service env. Test dependencies with `env -i` or trust nothing.
-3. **Embed sweeps are queued, not stalled.** On a shared ollama, your nomic call waits behind whoever's running a 35B model at 2 AM. Slow is not broken.
-4. **LLMs will prose-out instead of JSON.** Reliquary runs a two-attempt ladder — `response_format: json_object`, then a hardened no-commentary retry — and per-chunk resilience: a dead chunk is skipped and logged, survivors always stage.
-5. **Config symmetry is silent.** A per-seat feature that works on one host and not another is almost never the runtime — it's a half-staged config file. Diff the same knob across every seat first.
+1. **Some Qdrant builds ack-then-drop raw REST upserts.** The write returns ok, nothing persists, and points_count lags so it hides the problem. Reliquary writes through qdrant_client and verifies with a GET-back. Never trust a count, never trust an ack.
+2. **A session subprocess inherits your PYTHONPATH and lies to you.** An import that works in a shell session can die with ModuleNotFoundError in a clean service env. Test dependencies with `env -i` or trust nothing.
+3. **Embed sweeps are queued, not stalled.** On a shared ollama, your nomic call waits behind whoever is running a 35B model at 2 AM. Slow is not broken.
+4. **LLMs will write prose instead of JSON.** Reliquary runs a two attempt ladder: `response_format: json_object` first, then a hardened no-commentary retry. Chunks fail independently, a dead chunk is skipped and logged, survivors always stage.
+5. **Config symmetry fails silently.** A per seat feature that works on one host and not another is almost never the runtime. It's a half staged config file. Diff the same knob across every seat first.
 
 ## Quickstart
 
 ```bash
-git clone https://github.com/EricKrzeczowski/reliquary.git
+git clone https://github.com/ekrzeczowski/reliquary.git
 cd reliquary
 pip install qdrant-client pytest
 python -m pytest tests/ -q          # 5 tests, no services needed
@@ -91,23 +91,23 @@ python reliquary/memory.py relate --limit 30        # stage proposals
 python reliquary/memory.py relate --apply --min 0.85  # write the strong ones
 ```
 
-Cadence templates live in [`templates/`](templates/) (nightly index+embed, weekly relate) — systemd user units with a regen-proof entrypoint that resolves its own Python overlay.
+Cadence templates live in [`templates/`](templates/): systemd user units for a nightly index and embed plus a weekly relate, with an entrypoint that resolves its own Python overlay so updates can't break it.
 
 ## Requirements
 
-- Python 3.11+ · Qdrant (local or remote) · an embedding endpoint (ollama `nomic-embed-text` by default) · an OpenRouter key for the relate engine · a git-spined vault
+Python 3.11 or newer, Qdrant (local or remote), an embedding endpoint (ollama `nomic-embed-text` by default), an OpenRouter key for the relate engine, and a git backed vault.
 
 ## Roadmap
 
 - [ ] env-overridable paths (`RELIQUARY_VAULT`, `RELIQUARY_DATA`)
 - [ ] multi-vault profiles
 - [ ] a `hermes plugins` UI pane
-- [ ] recall re-ranking via cross-encoder
+- [ ] recall re-ranking with a cross-encoder
 
 ## License
 
-Dual-licensed Apache-2.0 / MIT — take either.
+Dual-licensed Apache-2.0 / MIT. Take either.
 
 ---
 
-*Built by [Eric Krzeczowski](https://github.com/EricKrzeczowski) — IT & operations engineer, AI infrastructure obsessive. The benchmarks are real because the deployment is real: this runs nightly on homeserver01, where it watches over 1,211 notes and counting.*
+Built by [Eric Krzeczowski](https://github.com/EricKrzeczowski). I run IT and operations for a logistics company and build AI infrastructure at home for fun. This runs nightly on homeserver01, where it watches over 1,211 notes and counting.
