@@ -284,12 +284,11 @@ def cmd_recall(args):
     try:
         from qdrant_client import QdrantClient
         c = QdrantClient(host="127.0.0.1", port=6333, timeout=15)
-        hits = c.search(collection_name=COLL, query_vector=vec, limit=args.limit, with_payload=True)
-        pts = [{"score": h.score, "payload": {"name": h.payload.get("name", "?"), "rel": h.payload.get("rel", "?"), "text": h.payload.get("text", "")}} for h in hits]
+        qr = c.query_points(collection_name=COLL, query=vec, limit=args.limit, with_payload=True)
+        pts = [{"score": h.score, "payload": {"name": h.payload.get("name", "?"), "rel": h.payload.get("rel", "?"), "text": h.payload.get("text", "")}} for h in qr.points]
     except Exception as e:
         print(f"recall: qdrant unavailable ({e}) — silent", file=sys.stderr)
         return 0
-    pts = res.get("result", [])
     print(f"== vault recall: '{args.query}' — {len(pts)} passages (semantic, collection {COLL}) ==")
     for p in pts:
         pl = p.get("payload", {})
