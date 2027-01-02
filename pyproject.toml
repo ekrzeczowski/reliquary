@@ -1,9 +1,9 @@
 [project]
 name = "hermes-plugin-reliquary"
-version = "0.1.0"
-description = "Reliquary: complementary vault-memory lane (index, search, semantic recall, LLM relate) for Hermes Agent"
+version = "0.1.1"
+description = "Reliquary: a complementary vault-memory layer (index, search, semantic recall, LLM relate)"
 requires-python = ">=3.11"
-license = { text = "Apache-2.0 AND MIT" }
+license = { text = "Apache-2.0 OR MIT" }
 # Installed into the Hermes venv by `hermes plugins install` / `enable`.
 # Keep upper bounds: Hermes pins its own deps exactly.
 dependencies = [
@@ -12,4 +12,4 @@ dependencies = [
 
 [project.optional-dependencies]
 # ollama embeddings are called over HTTP; no client lib required.
-# fastembed/spaCy are NOT needed: reliquary's BM25 lane is keyword-based, not mem0-hybrid.
+# fastembed/spaCy are NOT needed: reliquary's BM25 lane is keyword-based.

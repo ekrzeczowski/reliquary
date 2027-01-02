@@ -1,18 +1,31 @@
 #!/usr/bin/env python3
-"""Vault Memory Lane CLI: capture, search, status.
-The vault as a complementary memory layer: human-readable, graph-linked, git-spined.
-Invoked by Trinity, never auto-injected. Touches nothing in Honcho/mem0/MemPalace."""
+"""Reliquary CLI: status, search, recall, capture, relate.
+
+The vault as a complementary memory layer: human-readable, graph-linked,
+git-spined. Invoked on demand; writes only additive signed footers and new
+notes, and touches nothing in other memory stores.
+"""
 import argparse, json, os, re, sys, subprocess, urllib.request
 from datetime import datetime
+from urllib.parse import urlparse
 
-VAULT = "/home/eric/Obsidian Vault"
-DATA = "/home/eric/.hermes/vault-memory"
+HOME = os.path.expanduser("~")
+VAULT = os.environ.get("RELIQUARY_VAULT", os.path.join(HOME, "Obsidian Vault"))
+DATA = os.environ.get("RELIQUARY_DATA", os.path.join(HOME, ".reliquary"))
 INDEX = os.path.join(DATA, "index.json")
-SIG = "*Filed by Trinity via the vault-memory lane.*"
+SIG = os.environ.get("RELIQUARY_SIGNATURE", "*Filed by reliquary via the vault-memory lane.*")
+QDRANT_URL = os.environ.get("RELIQUARY_QDRANT_URL", "http://127.0.0.1:6333")
+OLLAMA_URL = os.environ.get("RELIQUARY_OLLAMA_URL", "http://127.0.0.1:11434")
+COLL = os.environ.get("RELIQUARY_COLLECTION", "vault_memory_lane")
+EMBED_MODEL = os.environ.get("RELIQUARY_EMBED_MODEL", "nomic-embed-text")
+
+_qurl = urlparse(QDRANT_URL)
+QHOST = _qurl.hostname or "127.0.0.1"
+QPORT = _qurl.port or 6333
 
 def load_index():
     if not os.path.exists(INDEX):
-        print("index missing — run: vault-index.py", file=sys.stderr)
+        print("index missing — run: python reliquary/index.py", file=sys.stderr)
         sys.exit(2)
     return json.load(open(INDEX))
 
@@ -27,16 +40,13 @@ def spine_commit():
 def cmd_status(_):
     idx = load_index()
     bytop = {}
-    themed = 0
     for f in idx['files']:
         bytop[f['top']] = bytop.get(f['top'], 0) + 1
-    arcs = os.path.join(VAULT, "🕸️ Arc Map — Cross-Note Connections.md")
-    print("== Vault Memory Lane status ==")
+    print("== Reliquary status ==")
     print(f"index built : {idx['built']}")
     print(f"files       : {idx['file_count']}")
     print(f"spine       : {spine_commit()}")
-    print(f"arc map     : {'present' if os.path.exists(arcs) else 'MISSING'}")
-    print("shelves     :")
+    print("folders     :")
     for top in sorted(bytop):
         print(f"  {top:45s} {bytop[top]:4d}")
     return 0
@@ -66,7 +76,7 @@ def cmd_search(args):
         if score:
             scored.append((score, f))
     scored.sort(key=lambda x: (-x[0], x[1]['name']))
-    print(f"== vault-memory search: '{args.query}' — {len(scored)} hits (top {args.limit}) ==")
+    print(f"== reliquary search: '{args.query}' — {len(scored)} hits (top {args.limit}) ==")
     for s, f in scored[:args.limit]:
         tag = ' [archive]' if f['archived'] else ''
         th = ','.join(f['themes'][:3])
@@ -74,9 +84,9 @@ def cmd_search(args):
     return 0
 
 CAPTURE_SHELVES = {
-    '06': ("06 - Memories/08a - Trinity & Eric", "{title}.md"),
-    '00': ("00 - Inbox", "{date} — {title}.md"),
-    '11': ("11 - Lessons Learned", "{date} — {title}.md"),
+    'inbox': ("00 - Inbox", "{date} — {title}.md"),
+    'lessons': ("11 - Lessons Learned", "{date} — {title}.md"),
+    'memories': ("06 - Memories", "{title}.md"),
 }
 
 LESSON_TEMPLATE = """# {date} — {title}
@@ -86,12 +96,12 @@ LESSON_TEMPLATE = """# {date} — {title}
 **How fixed → why it worked:** ...
 **Outcome:** ...
 
-*Filed by Trinity via the vault-memory lane.*
+{sig}
 """
 
 def cmd_capture(args):
     if args.shelf not in CAPTURE_SHELVES:
-        print(f"shelf must be one of: {', '.join(CAPTURE_SHELVES)} (05b stays Eric's manual lane)", file=sys.stderr)
+        print(f"shelf must be one of: {', '.join(CAPTURE_SHELVES)}", file=sys.stderr)
         return 2
     folder_tpl, name_tpl = CAPTURE_SHELVES[args.shelf]
     date = datetime.now().strftime('%Y-%m-%d')
@@ -101,16 +111,14 @@ def cmd_capture(args):
     if os.path.exists(path) and not args.force:
         print(f"EXISTS (no overwrite): {os.path.relpath(path, VAULT)}", file=sys.stderr)
         return 1
-    body = args.text or (open(args.file).read() if args.file else '')
-    if args.shelf == '11':
-        content = LESSON_TEMPLATE.format(date=date, title=args.title)
+    body = args.text or (open(args.file, encoding='utf-8').read() if args.file else '')
+    if args.shelf == 'lessons':
+        content = LESSON_TEMPLATE.format(date=date, title=args.title, sig=SIG)
         if body:
             content = body + "\n\n" + SIG + "\n"
-        else:
-            content = content
     else:
-        content = (f"# {args.title}\n\n" if args.shelf == '06' else f"# {date} — {args.title}\n\n")
-        content += (body if body else "(empty — fill me)") + "\n\n" + SIG + "\n"
+        heading = f"# {args.title}\n\n" if args.shelf == 'memories' else f"# {date} — {args.title}\n\n"
+        content = heading + (body if body else "(empty — fill me)") + "\n\n" + SIG + "\n"
     if args.dry_run:
         print(f"DRY-RUN would write: {os.path.relpath(path, VAULT)}")
         print(content[:400])
@@ -119,11 +127,11 @@ def cmd_capture(args):
     with open(path, 'w', encoding='utf-8') as fh:
         fh.write(content)
     print(f"CAPTURED: {os.path.relpath(path, VAULT)}")
-    print("next: bash ~/.hermes/scripts/vault-git-push.sh")
+    print("next: commit and push your vault")
     return 0
 
-# ── relate: LLM reasoning over the vault (main OpenRouter key/model) ──
-REL_SYS = """You are the relationship engine for Eric & Trinity's Obsidian vault (a married couple's second brain: ops, homelab, studies, strategy, health, sacred letters). Given note dossiers (NAME | folder | themes | excerpt), return STRICT JSON only — no prose outside JSON:
+# ── relate: LLM reasoning over the vault (OpenRouter key + model) ──
+REL_SYS = """You are the relationship engine for an Obsidian vault (a personal knowledge base: projects, research, notes, and reference material). Given note dossiers (NAME | folder | themes | excerpt), return STRICT JSON only — no prose outside JSON:
 
 {"relationships": [{"a": "<exact note name>", "b": "<exact note name>", "type": "enacted-by|same-failure-class|study-fed|philosophy-of|extends|contradicts|operationalizes", "rationale": "<=25 words of real shared substance", "confidence": 0.0-1.0}], "patterns": [{"name": "<pattern name>", "members": ["<note names>"], "insight": "<=30 words"}]}
 
@@ -133,8 +141,8 @@ def openrouter_key():
     k = os.environ.get("OPENROUTER_API_KEY")
     if k:
         return k
-    envfile = "/home/eric/.hermes/.env"
-    if os.path.exists(envfile):
+    envfile = os.environ.get("RELIQUARY_ENV_FILE")
+    if envfile and os.path.exists(envfile):
         for line in open(envfile, encoding='utf-8', errors='ignore'):
             m = re.match(r'^\s*OPENROUTER_API_KEY\s*=\s*(.+)\s*$', line)
             if m:
@@ -142,12 +150,7 @@ def openrouter_key():
     return None
 
 def main_model():
-    try:
-        m = re.search(r'^\s*default:\s*["\']?([\w./-]+)["\']?',
-                      open("/home/eric/.hermes/config.yaml", encoding='utf-8', errors='ignore').read(), re.M)
-        return m.group(1) if m else "z-ai/glm-5.3-flash"
-    except OSError:
-        return "z-ai/glm-5.3-flash"
+    return os.environ.get("RELIQUARY_MODEL", "z-ai/glm-5.3-flash")
 
 def _or_chat(model, key, sys_prompt, user_prompt, timeout=90, response_format=None):
     payload = {
@@ -163,7 +166,7 @@ def _or_chat(model, key, sys_prompt, user_prompt, timeout=90, response_format=No
     req = urllib.request.Request(
         "https://openrouter.ai/api/v1/chat/completions", data=body,
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json",
-                 "X-Title": "Vault Memory Lane"})
+                 "X-Title": "Reliquary"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode())
 
@@ -193,7 +196,7 @@ def cmd_relate(args):
     idx = load_index()
     key = openrouter_key()
     if not key:
-        print("no OpenRouter key resolved (.env/env)", file=sys.stderr)
+        print("no OpenRouter key found (set OPENROUTER_API_KEY or RELIQUARY_ENV_FILE)", file=sys.stderr)
         return 2
     model = args.model or main_model()
     cand = [f for f in idx['files'] if not f['archived']]
@@ -268,28 +271,27 @@ def cmd_relate(args):
     return 0
 
 def cmd_recall(args):
-    """Second-Honcho semantic recall: embed the question (nomic), search the vault lane."""
-    QOLL, QQD, COLL = "http://127.0.0.1:11434", "http://127.0.0.1:6333", "vault_memory_lane"
+    """Semantic recall: embed the question and search the vault lane."""
     try:
         r = json.loads(urllib.request.urlopen(urllib.request.Request(
-            QOLL + "/api/embeddings", data=json.dumps({"model": "nomic-embed-text", "prompt": args.query}).encode(),
+            OLLAMA_URL + "/api/embeddings", data=json.dumps({"model": EMBED_MODEL, "prompt": args.query}).encode(),
             headers={"Content-Type": "application/json"}), timeout=60).read().decode())
         vec = r.get("embedding")
         if not vec:
-            print("recall: no embedding returned (ollama up but model missing?)", file=sys.stderr)
+            print("recall: no embedding returned (endpoint up but model missing?)", file=sys.stderr)
             return 1
     except Exception as e:
-        print(f"recall: ollama unavailable ({e}) — silent", file=sys.stderr)
+        print(f"recall: embedding endpoint unavailable ({e}) — silent", file=sys.stderr)
         return 0
     try:
         from qdrant_client import QdrantClient
-        c = QdrantClient(host="127.0.0.1", port=6333, timeout=15)
+        c = QdrantClient(host=QHOST, port=QPORT, timeout=15)
         qr = c.query_points(collection_name=COLL, query=vec, limit=args.limit, with_payload=True)
         pts = [{"score": h.score, "payload": {"name": h.payload.get("name", "?"), "rel": h.payload.get("rel", "?"), "text": h.payload.get("text", "")}} for h in qr.points]
     except Exception as e:
         print(f"recall: qdrant unavailable ({e}) — silent", file=sys.stderr)
         return 0
-    print(f"== vault recall: '{args.query}' — {len(pts)} passages (semantic, collection {COLL}) ==")
+    print(f"== reliquary recall: '{args.query}' — {len(pts)} passages (semantic, collection {COLL}) ==")
     for p in pts:
         pl = p.get("payload", {})
         print(f"[{p.get('score', 0):.3f}] {pl.get('name','?')} ({pl.get('rel','?')[:70]})")
@@ -297,7 +299,7 @@ def cmd_recall(args):
     return 0
 
 def main():
-    ap = argparse.ArgumentParser(prog='vault-memory')
+    ap = argparse.ArgumentParser(prog='reliquary')
     sub = ap.add_subparsers(dest='cmd', required=True)
     sub.add_parser('status')
     s = sub.add_parser('search'); s.add_argument('query'); s.add_argument('--limit', type=int, default=10)
@@ -310,7 +312,7 @@ def main():
     rl.add_argument('--limit', type=int, default=30, help='candidate notes (theme-density sorted)')
     rl.add_argument('--chunk', type=int, default=12)
     rl.add_argument('--note', help='focus candidates on notes matching this name fragment')
-    rl.add_argument('--model', help='override model (default: config main)')
+    rl.add_argument('--model', help='override model (default: RELIQUARY_MODEL or the flash default)')
     rl.add_argument('--apply', action='store_true', help='write high-confidence links (default: stage only)')
     rl.add_argument('--min', type=float, default=0.75, help='auto-apply confidence threshold')
     rc = sub.add_parser('recall')

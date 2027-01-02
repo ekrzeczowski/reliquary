@@ -38,8 +38,14 @@ def test_already_linked_detects_existing():
     assert mem._already_linked(p, "Unlinked Note") is False
     os.unlink(p)
 
-def test_room_allowlist_symmetry():
-    # the split-brain guard: the four-line room block must parse to four ids on every seat
-    ids = "8819448229,8954670410,8993328050,9285166219".split(",")
-    assert len(set(ids)) == 4
-    assert all(i.isdigit() for i in ids)
+def test_env_overrides_paths():
+    os.environ["RELIQUARY_VAULT"] = "/tmp/example-vault"
+    os.environ["RELIQUARY_DATA"] = "/tmp/example-data"
+    try:
+        idx = load("index.py")
+        assert idx.VAULT == "/tmp/example-vault"
+        assert idx.DATA == "/tmp/example-data"
+        assert idx.INDEX == "/tmp/example-data/index.json"
+    finally:
+        os.environ.pop("RELIQUARY_VAULT", None)
+        os.environ.pop("RELIQUARY_DATA", None)

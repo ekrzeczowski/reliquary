@@ -4,7 +4,7 @@
 
 AI agents handle machine memory fine. Vector stores, fact extractors, summarization pipelines all work. But most of the knowledge I actually care about lives somewhere else. In my case that means an Obsidian vault of about 1,200 documents: homelab build notes, incident write-ups, career strategy, industry research, all wiki-linked and versioned in git.
 
-The obvious approach is to merge that content into the agent's memory pipeline. I rejected that. The memory systems I run (Honcho, mem0, MemPalace) each hold a specific role, and anything that writes into them, or reads from them unpredictably, becomes a reliability problem. What I wanted instead was a layer that reads the human knowledge base, serves it to the agent on demand, and writes back nothing a human cannot review in a git diff.
+The obvious approach is to merge that content into the agent's memory pipeline. I rejected that. The memory systems I run each hold a specific role, and anything that writes into them, or reads from them unpredictably, becomes a reliability problem. What I wanted instead was a layer that reads the human knowledge base, serves it to the agent on demand, and writes back nothing a human cannot review in a git diff.
 
 ## The design
 

@@ -6,7 +6,7 @@
 
 *A reliquary is the vessel that holds sacred relics. This one holds a second brain.*
 
-![License](https://img.shields.io/badge/license-Apache--2.0%20%2B%20MIT-blue)
+![License](https://img.shields.io/badge/license-Apache--2.0%20%2F%20MIT-blue)
 ![Python](https://img.shields.io/badge/python-3.11%2B-informational)
 ![CI](https://github.com/ekrzeczowski/reliquary/actions/workflows/ci.yml/badge.svg)
 ![Status](https://img.shields.io/badge/status-production--deployed-success)
@@ -26,7 +26,7 @@ Reliquary gives an agent a face for that vault without touching anything else in
 - **capture**: files new memories into vault shelves, append only, signed
 - **relate**: a weekly LLM pass that reads note dossiers and finds connections you missed. It writes the high confidence ones through the vault's git spine and stages the rest for review.
 
-It works beside Honcho, mem0, MemPalace, or whatever your stack runs. It is not a memory provider and that is on purpose: it never registers with the agent's memory pipeline, never hooks the gateway, never feeds another store. Every write is a signed additive footer through the vault's git spine. Its Qdrant namespace stays disjoint from every provider's. Complementary is the architecture, not a compromise.
+It works beside whatever memory stack you already run. It is not a memory provider and that is on purpose: it never registers with the agent's memory pipeline, never hooks the gateway, never feeds another store. Every write is a signed additive footer through the vault's git spine. Its Qdrant namespace stays disjoint from every provider's. Complementary is the architecture, not a compromise.
 
 ## Architecture
 
@@ -45,7 +45,7 @@ flowchart LR
         q[("Qdrant<br/>vault_memory_lane<br/>(disjoint namespace)")]
     end
     subgraph llm["LLM reasoning"]
-        or_("OpenRouter<br/>your main key + model")
+        or_("OpenRouter<br/>your key + model")
     end
     notes --> idx --> emb --> q
     notes --> cli
@@ -84,8 +84,9 @@ git clone https://github.com/ekrzeczowski/reliquary.git
 cd reliquary
 pip install qdrant-client pytest
 python -m pytest tests/ -q          # 5 tests, no services needed
-python reliquary/index.py           # point VAULT at your vault first
-python reliquary/embed.py           # needs ollama nomic-embed-text + Qdrant
+export RELIQUARY_VAULT="$HOME/Obsidian Vault"   # default, skip if it lives there
+python reliquary/index.py
+python reliquary/embed.py           # needs an embedding endpoint + Qdrant
 python reliquary/memory.py recall "how does the backup strategy work"
 python reliquary/memory.py relate --limit 30        # stage proposals
 python reliquary/memory.py relate --apply --min 0.85  # write the strong ones
@@ -93,21 +94,39 @@ python reliquary/memory.py relate --apply --min 0.85  # write the strong ones
 
 Cadence templates live in [`templates/`](templates/): systemd user units for a nightly index and embed plus a weekly relate, with an entrypoint that resolves its own Python overlay so updates can't break it.
 
+## Configuration
+
+Everything reads from the environment, with usable defaults:
+
+| Variable | Default | What it does |
+|---|---|---|
+| `RELIQUARY_VAULT` | `~/Obsidian Vault` | vault root |
+| `RELIQUARY_DATA` | `~/.reliquary` | index, embed state, proposals |
+| `RELIQUARY_QDRANT_URL` | `http://127.0.0.1:6333` | Qdrant endpoint |
+| `RELIQUARY_OLLAMA_URL` | `http://127.0.0.1:11434` | embedding endpoint |
+| `RELIQUARY_EMBED_MODEL` | `nomic-embed-text` | embedding model |
+| `RELIQUARY_COLLECTION` | `vault_memory_lane` | Qdrant collection |
+| `RELIQUARY_ARCHIVE_PREFIXES` | unset | comma-separated vault-relative prefixes indexed title-only |
+| `RELIQUARY_SIGNATURE` | `*Filed by reliquary via the vault-memory lane.*` | footer added to captured notes |
+| `OPENROUTER_API_KEY` | unset | relate engine key |
+| `RELIQUARY_ENV_FILE` | unset | optional `.env` file to read the API key from |
+| `RELIQUARY_MODEL` | `z-ai/glm-5.3-flash` | relate model |
+
 ## Requirements
 
 Python 3.11 or newer, Qdrant (local or remote), an embedding endpoint (ollama `nomic-embed-text` by default), an OpenRouter key for the relate engine, and a git backed vault.
 
 ## Roadmap
 
-- [ ] env-overridable paths (`RELIQUARY_VAULT`, `RELIQUARY_DATA`)
+- [x] env-overridable paths (`RELIQUARY_VAULT`, `RELIQUARY_DATA`)
 - [ ] multi-vault profiles
 - [ ] a `hermes plugins` UI pane
 - [ ] recall re-ranking with a cross-encoder
 
 ## License
 
-Dual-licensed Apache-2.0 / MIT. Take either.
+Dual-licensed under either Apache-2.0 or MIT, at your option. See [`LICENSE-APACHE`](LICENSE-APACHE) and [`LICENSE-MIT`](LICENSE-MIT).
 
 ---
 
-Built by [Eric Krzeczowski](https://github.com/EricKrzeczowski). I run IT and operations for a logistics company and build AI infrastructure at home for fun. This runs nightly on homeserver01, where it watches over 1,211 notes and counting.
+Built by [Eric Krzeczowski](https://github.com/EricKrzeczowski). I run IT and operations for a logistics company and build AI infrastructure at home for fun. It runs nightly on my home server, where it watches over 1,200 notes and counting.

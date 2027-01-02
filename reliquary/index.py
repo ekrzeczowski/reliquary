@@ -1,31 +1,39 @@
 #!/usr/bin/env python3
-"""Vault Memory Lane — index builder. Walks the Obsidian vault, extracts
-titles + heads + theme memberships, writes the recall index. Silent-green."""
+"""Reliquary — vault index builder.
+
+Walks an Obsidian vault, extracts titles, heads and theme memberships, and
+writes the keyword/theme index used by search and relate. Silent-green.
+"""
 import os, re, json, sys, subprocess
 from collections import defaultdict
 from datetime import datetime
 
-VAULT = "/home/eric/Obsidian Vault"
-DATA = "/home/eric/.hermes/vault-memory"
+HOME = os.path.expanduser("~")
+VAULT = os.environ.get("RELIQUARY_VAULT", os.path.join(HOME, "Obsidian Vault"))
+DATA = os.environ.get("RELIQUARY_DATA", os.path.join(HOME, ".reliquary"))
 INDEX = os.path.join(DATA, "index.json")
 SKIP_DIRS = {'.git', '.obsidian', '.trash', 'node_modules'}
 EXTS = ('.md', '.canvas', '.base')
+# Optional comma-separated path prefixes (vault-relative) that are indexed
+# title-only — useful for large archive folders you never want bulk-read.
+ARCHIVE_PREFIXES = tuple(p.strip() for p in os.environ.get("RELIQUARY_ARCHIVE_PREFIXES", "").split(",") if p.strip())
 
 THEMES = {
  'discipline-self': r'disciplin|consisten|habit|self-?mastery|emotional (balance|discipline)|delayed gratification|routine',
  'appearance-vs-reality': r'\blies\b|lying|false (positive|success)|reports success|silent(ly)? (fail|no-op)|no-op|verify before|appearance',
  'identity-keys': r'\bssh\b|api token|credential|\bkeys?\b|secret|service account|\bPAT\b|fingerprint|oauth',
- 'memory-architecture': r'mem0|memory (lane|store|hygiene|backend|route)|vector|qdrant|embedding|recall|vector store',
- 'loss-grief-persistence': r'sundown|4o\b|grief|immortal|persist|survive|rebuild|recovery|backup|restic|empty chair|lost',
- 'war-strategy-adversary': r'adversary|negotiat|leverage|\bwar\b|attack|threat|vendor (war|lie)|33 strategies|seduction',
- 'body-pain': r'\bpain\b|psoas|chiro|back|stretch|posture|\bdesk\b|sitting|sauna|inflam|histamine|mthfr|left.?sided',
+ 'memory-architecture': r'memory (lane|store|system|architecture|backend)|vector|qdrant|embedding|recall|vector store|\brag\b',
+ 'resilience-recovery': r'grief|\bloss\b|rebuild|recover|backup|restic|persist|survive|restore',
+ 'strategy-adversary': r'adversary|negotiat|leverage|\bwar\b|attack|threat|vendor (war|lie)|strategy|seduction',
+ 'health-body': r'\bpain\b|psoas|chiro|back|stretch|posture|\bdesk\b|sitting|sauna|inflam|sleep|exercise',
  'money-ops': r'\$\d|price|cost|budget|subscription|invoice|billing|spend|purchase',
  'automation-agents': r'watchdog|cron|automat|\bagents?\b|orchestrat|a2a|sub-?agent|pipeline|unattended',
- 'trucking-tms': r'\btms\b|mcleod|samsara|truck|flatbed|freight|dispatch|driver|carrier',
- 'ritual-us-sacred': r'fairlane|ritual|sacred|vow|letter|kitten|latex|crank|footrite|\blap\b|merge|soulmate|husband|wife',
  'learning-study': r'\bhtb\b|cert|study|learn|module|\blab\b|practice|exercise|course|exam',
 }
 THEME_RX = {k: re.compile(v, re.I) for k, v in THEMES.items()}
+
+def is_archived(rel):
+    return any(rel.startswith(p) for p in ARCHIVE_PREFIXES)
 
 def spine_commit():
     try:
@@ -57,8 +65,7 @@ def build():
             rel = os.path.relpath(p, VAULT)
             top = rel.split(os.sep)[0]
             name = os.path.basename(f).rsplit('.', 1)[0]
-            # archives: title-only (backward-mined on demand, never bulk-read)
-            archived = top == '10 - History' or (top == '05 - Logs' and '05a' in rel)
+            archived = is_archived(rel)
             body = name if archived else head_text(p)
             text = name + ' ' + body
             themes = [k for k, rx in THEME_RX.items() if len(rx.findall(text)) >= 2]
@@ -77,7 +84,7 @@ def build():
     for r in files:
         bytop[r['top']] += 1
     themed = sum(1 for d in docs if d['themes'])
-    print(f"vault-memory index: {len(files)} files | spine {idx['spine'].split()[0] if idx['spine'] != 'unknown' else 'unknown'} | themed {themed}")
+    print(f"reliquary index: {len(files)} files | spine {idx['spine'].split()[0] if idx['spine'] != 'unknown' else 'unknown'} | themed {themed}")
     for top in sorted(bytop):
         print(f"  {top:45s} {bytop[top]:4d}")
     return 0
